@@ -153,9 +153,13 @@ const { serverURL } = Astro.props
     word-break: break-word;
     overflow-wrap: anywhere;
   }
-  /* RSS links + "Powered by Waline" credit. */
+  /* RSS links, "Powered by Waline" credit, and duplicate list heading. */
   #waline-thread .wl-rss,
-  #waline-thread .wl-power {
+  #waline-thread .wl-power,
+  #waline-thread .wl-count {
     display: none !important;
+  }
+  #waline-thread .wl-meta-head {
+    justify-content: flex-end;
   }
 </style>

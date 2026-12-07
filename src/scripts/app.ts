@@ -208,9 +208,12 @@ function setupReveal(signal: AbortSignal) {
 function settleSoftNavigationReveals() {
   if (!document.documentElement.hasAttribute('data-soft-navigation')) return
 
-  // The route-level fade is the only entrance on soft navigation.
+  // The route-level fade is the only entrance on soft navigation; strip
+  // data-reveal at once so hover transitions on cards/links stay intact.
   for (const element of document.querySelectorAll<HTMLElement>('[data-reveal]')) {
-    element.classList.add('revealed')
+    element.removeAttribute('data-reveal')
+    element.classList.remove('revealed')
+    element.style.removeProperty('--reveal-delay')
   }
 }
 

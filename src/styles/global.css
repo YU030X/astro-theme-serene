@@ -371,25 +371,14 @@ body::before {
   letter-spacing: 0.04em;
 }
 
-/* Post list (see components/PostRow.astro).
-   Separator: the top edge of the row's hover pill — a hairline whose ends
-   follow the same corner radius and then fade out. The negative inline margin
-   matches the row link's own -mx-3.5. */
+/* Post list (see components/PostRow.astro). */
+.post-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
 .post-list > li {
   position: relative;
-}
-.post-list > li + li::before {
-  content: '';
-  position: absolute;
-  inset-inline: -0.875rem;
-  top: 0;
-  height: var(--radius-xl);
-  border: 2px dashed var(--line);
-  border-bottom: 0;
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
-  mask-image: linear-gradient(to bottom, #000, transparent);
-  pointer-events: none;
 }
 
 /* Row metadata: date, reading time and category share the quiet small-caps
@@ -488,9 +477,11 @@ body::before {
   transform: none;
 }
 /* If JS never runs, keep everything visible */
-html:not(.js) [data-reveal] {
+html:not(.js) [data-reveal],
+html[data-soft-navigation] [data-reveal] {
   opacity: 1;
   transform: none;
+  transition: none;
 }
 
 .document-eyebrow {
@@ -528,11 +519,9 @@ html:not(.js) [data-reveal] {
 @keyframes vt-rise-in {
   from {
     opacity: 0;
-    transform: translateY(3px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 main {
@@ -598,7 +587,7 @@ html[data-theme-switching]::view-transition-old(root) {
   height: 4.5rem;
   padding-top: max(0.5rem, env(safe-area-inset-top));
   pointer-events: none;
-  transition: transform 0.24s var(--ease-spring);
+  transition: transform 0.34s var(--ease-spring);
 }
 #site-header.header-hidden {
   transform: translateY(calc(-100% - 0.75rem));
@@ -617,13 +606,13 @@ html[data-theme-switching]::view-transition-old(root) {
   background: transparent;
   pointer-events: auto;
   transition:
-    background-color 0.22s var(--ease-spring),
-    border-color 0.22s var(--ease-spring),
-    box-shadow 0.22s var(--ease-spring),
-    backdrop-filter 0.22s var(--ease-spring),
-    width 0.32s var(--ease-spring),
-    max-width 0.32s var(--ease-spring),
-    transform 0.32s var(--ease-spring);
+    background-color 0.34s var(--ease-spring),
+    border-color 0.34s var(--ease-spring),
+    box-shadow 0.34s var(--ease-spring),
+    backdrop-filter 0.34s var(--ease-spring),
+    width 0.46s var(--ease-spring),
+    max-width 0.46s var(--ease-spring),
+    transform 0.46s var(--ease-spring);
 }
 #site-header.scrolled .header-shell {
   width: min(88%, var(--container-header-scrolled));
@@ -645,10 +634,10 @@ html[data-theme-switching]::view-transition-old(root) {
 /* Capsule settle: as the capsule forms, the row tightens and the brand tucks
    in — same curve as the width shrink so the whole bar lands as one gesture. */
 #site-header .header-row {
-  transition: height 0.32s var(--ease-spring);
+  transition: height 0.46s var(--ease-spring);
 }
 #site-header .header-brand {
-  transition: transform 0.32s var(--ease-spring);
+  transition: transform 0.46s var(--ease-spring);
 }
 #site-header.scrolled .header-row {
   height: 3.05rem;
