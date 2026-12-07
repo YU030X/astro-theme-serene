@@ -11,6 +11,13 @@ test('taxonomy rejects ambiguous path segments without changing valid labels', (
     expect(decodeURIComponent(taxonomyHref('tags', value))).toBe(`/tags/${value}`)
   }
   expect(taxonomyHref('categories', 'Tech')).toBe('/categories/Tech')
+
+  const spacedSchema = urlSegment('Tag', { allowSpaces: true })
+  expect(spacedSchema.parse('machine learning')).toBe('machine learning')
+  expect(decodeURIComponent(taxonomyHref('tags', 'machine learning'))).toBe('/tags/machine learning')
+  for (const value of ['', 'a/b', 'a\tb', 'a\nb']) {
+    expect(spacedSchema.safeParse(value).success, value).toBe(false)
+  }
 })
 
 for (const [kind, label] of [['categories', '研发&Design+Tools'], ['tags', 'c++'], ['tags', '研发'], ['tags', 'rock&roll']] as const) {

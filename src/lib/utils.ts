@@ -51,7 +51,7 @@ export function getCategories(
 /** Human-readable label for a URL-safe category slug. */
 export function formatCategory(category: string): string {
   return category
-    .split('-')
+    .split(/[-\s]+/)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(' ')
 }
