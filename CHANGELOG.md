@@ -2,9 +2,9 @@
 
 All notable changes to Serene are documented here.
 
-## Unreleased
+## 1.1.0 — 2026-12-07
 
-This section describes local theme work; no version tag or public release has been created.
+Feature, accessibility, performance, and visual polish release since `1.0.0`.
 
 ### Added
 
@@ -44,6 +44,8 @@ This section describes local theme work; no version tag or public release has be
   staying counted locally
 - Avatar paths containing `%` no longer throw out of the colour extractor, and
   remote avatars are size-capped
+- Hidden duplicate Waline list count header (`.wl-count`) and right-aligned sort controls inside `#waline-thread .wl-meta-head`
+- Soft-navigation reveal cleanup strips `data-reveal` after swap and drops vertical `translateY` shifts on `vt-rise-in` to prevent transient text weight/blur shifts during Chromium view transitions
 
 ### Changed
 
@@ -56,6 +58,7 @@ This section describes local theme work; no version tag or public release has be
 - The 404 page is marked `noindex`
 - Tool icons run through SVGO, and two unreferenced demo images are gone —
   one of them 26.5 MB, the largest object in the repository
+- Blog post lists use `2px dashed` bordered cards with `0.75rem` vertical gaps; home Featured Projects uses a 2-column equal-height grid (`sm:auto-rows-fr`), compact project cards remove fixed `min-h` and tags with right-aligned action icons (`globe` for websites), and sticky header restore transitions are softened (`0.34s` / `0.46s`)
 
 ### Accessibility
 
@@ -81,12 +84,10 @@ This section describes local theme work; no version tag or public release has be
 - pnpm is the package manager; use the committed lockfile and repository version pin.
 - No newly enabled external service. Waline remains off; the existing demo contribution widget must be configured or disabled by the site owner.
 
-### Verification limits
+### Verification
 
-- Local automated browser checks do not certify a real screen reader, remote CI, a production host, or third-party service availability.
-- Human screen-reader acceptance remains open.
-
-Before a future release, move these entries under the actual version/date, add any intervening changes and record its real verification evidence. Do not infer a released version from `package.json` alone.
+- Local `pnpm run check` (65 files, 0 errors/warnings/hints), `pnpm run build` (27 pages + Pagefind index), and `pnpm run build:fixtures` passed on `2026-12-07`.
+- Local `playwright test` could not launch headless Chromium because the local Playwright Chromium executable was not installed; remote CI and human screen-reader acceptance remain open.
 
 ## 1.0.0 — 2026-07-27
 

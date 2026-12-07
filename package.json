@@ -1,7 +1,7 @@
 {
   "name": "astro-theme-serene",
   "type": "module",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A serene blog theme for Astro — quiet design, fluid motion, instant loads.",
   "keywords": [
     "astro",
@@ -44,6 +44,7 @@
     "@playwright/test": "^1.64.0",
     "@tailwindcss/typography": "^0.5.15",
     "@tailwindcss/vite": "^4.1.0",
+    "@types/hast": "3.0.5",
     "pagefind": "^1.5.2",
     "tailwindcss": "^4.1.0",
     "typescript": "^6.0.3"
