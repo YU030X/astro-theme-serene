@@ -462,11 +462,33 @@ function setupCodeBlocks(signal: AbortSignal) {
 }
 
 function setupImageZoom(signal: AbortSignal) {
-  let source: HTMLImageElement | null = null
-  let zoomed: HTMLImageElement | null = null
+  let source: HTMLElement | null = null
+  let zoomed: HTMLElement | null = null
   let overlay: HTMLDivElement | null = null
   let closing = false
   let closeTimer: ReturnType<typeof setTimeout> | undefined
+  let originRect: DOMRect | null = null
+  let baseScale = 1
+  let baseTx = 0
+  let baseTy = 0
+  let currentScale = 1
+  let currentTx = 0
+  let currentTy = 0
+  let dragging = false
+  let dragMoved = false
+  let suppressClick = false
+  let dragStartX = 0
+  let dragStartY = 0
+  let dragStartTx = 0
+  let dragStartTy = 0
+
+  const isImage = (el: HTMLElement): el is HTMLImageElement =>
+    el instanceof HTMLImageElement
+
+  const applyTransform = () => {
+    if (!zoomed) return
+    zoomed.style.transform = `translate3d(${currentTx}px, ${currentTy}px, 0) scale(${currentScale})`
+  }
 
   const finishClose = (restoreFocus: boolean) => {
     clearTimeout(closeTimer)
@@ -478,12 +500,23 @@ function setupImageZoom(signal: AbortSignal) {
     source = null
     zoomed = null
     overlay = null
+    originRect = null
     closing = false
+    dragging = false
+    dragMoved = false
+    suppressClick = false
   }
 
   const close = (restoreFocus = true, immediate = false) => {
     if (!source || !zoomed || !overlay || closing) return
     closing = true
+    dragging = false
+    zoomed.classList.remove('is-dragging')
+    if (zoomed.style.transition === 'none') {
+      zoomed.style.transition = ''
+      // Flush style so the closing transform still animates smoothly.
+      void zoomed.offsetWidth
+    }
     zoomed.classList.remove('medium-zoom-image--opened')
     zoomed.style.transform = 'none'
     overlay.classList.remove('medium-zoom-overlay--opened')
@@ -492,52 +525,75 @@ function setupImageZoom(signal: AbortSignal) {
     else closeTimer = setTimeout(() => finishClose(restoreFocus), 320)
   }
 
-  const open = (image: HTMLImageElement) => {
+  const open = (target: HTMLElement) => {
     if (source) return
 
-    if (!image.complete) {
-      image
-        .decode()
-        .then(() => open(image))
-        .catch(() => {})
-      return
+    let clone: HTMLElement
+    if (isImage(target)) {
+      if (!target.complete) {
+        target
+          .decode()
+          .then(() => open(target))
+          .catch(() => {})
+        return
+      }
+      const imgClone = target.cloneNode(false) as HTMLImageElement
+      imgClone.removeAttribute('srcset')
+      imgClone.removeAttribute('sizes')
+      imgClone.src = target.currentSrc || target.src
+      imgClone.alt = target.alt
+      imgClone.className = 'medium-zoom-image medium-zoom-image--clone'
+      clone = imgClone
+    } else {
+      const svg = target.querySelector<SVGSVGElement>('pre.mermaid svg')
+      if (!svg) return
+      const frameClone = target.cloneNode(true) as HTMLElement
+      // Avoid duplicate SVG marker/style IDs while the source frame remains hidden.
+      if (svg.id) {
+        frameClone.innerHTML = frameClone.innerHTML.replaceAll(
+          svg.id,
+          `${svg.id}-zoom`
+        )
+      }
+      frameClone.className = 'mermaid-frame medium-zoom-image medium-zoom-image--clone'
+      clone = frameClone
     }
 
-    const rect = image.getBoundingClientRect()
+    const rect = target.getBoundingClientRect()
     if (!rect.width || !rect.height) return
 
-    source = image
+    source = target
+    originRect = rect
     overlay = document.createElement('div')
     overlay.className = 'medium-zoom-overlay'
     overlay.setAttribute('aria-hidden', 'true')
 
-    zoomed = image.cloneNode(false) as HTMLImageElement
-    zoomed.removeAttribute('srcset')
-    zoomed.removeAttribute('sizes')
-    zoomed.src = image.currentSrc || image.src
-    zoomed.alt = image.alt
-    zoomed.className = 'medium-zoom-image medium-zoom-image--clone'
+    zoomed = clone
     zoomed.tabIndex = 0
     zoomed.setAttribute('role', 'button')
     zoomed.setAttribute('aria-label', t('image.close'))
 
-    const style = getComputedStyle(image)
+    const style = getComputedStyle(target)
     Object.assign(zoomed.style, {
       top: `${rect.top}px`,
       left: `${rect.left}px`,
       width: `${rect.width}px`,
       height: `${rect.height}px`,
       borderRadius: style.borderRadius,
-      objectFit: style.objectFit,
-      objectPosition: style.objectPosition,
-      // HTML images may carry an inline `zoom` (for example, `zoom: 25%` in
-      // an article). The clone uses viewport coordinates, so it must render
-      // at its explicit dimensions without inheriting that authoring scale.
-      zoom: '1'
+      ...(isImage(target)
+        ? {
+            objectFit: style.objectFit,
+            objectPosition: style.objectPosition,
+            // HTML images may carry an inline `zoom` (for example, `zoom: 25%` in
+            // an article). The clone uses viewport coordinates, so it must render
+            // at its explicit dimensions without inheriting that authoring scale.
+            zoom: '1'
+          }
+        : {})
     })
 
     document.body.append(overlay, zoomed)
-    image.classList.add('medium-zoom-image--hidden')
+    target.classList.add('medium-zoom-image--hidden')
     document.documentElement.classList.add('medium-zoom--opened')
 
     const viewportPadding = Math.min(32, window.innerWidth * 0.04)
@@ -545,49 +601,147 @@ function setupImageZoom(signal: AbortSignal) {
       (window.innerWidth - viewportPadding * 2) / rect.width,
       (window.innerHeight - viewportPadding * 2) / rect.height
     )
-    const intrinsicScale = image.naturalWidth
-      ? image.naturalWidth / rect.width
-      : viewportScale
-    const scale = Math.max(0.1, Math.min(viewportScale, intrinsicScale))
-    const translateX = window.innerWidth / 2 - (rect.left + rect.width / 2)
-    const translateY = window.innerHeight / 2 - (rect.top + rect.height / 2)
+    const maxScale =
+      isImage(target) && target.naturalWidth
+        ? target.naturalWidth / rect.width
+        : Math.min(viewportScale, 2.5)
+    baseScale = Math.max(0.1, Math.min(viewportScale, maxScale))
+    baseTx = window.innerWidth / 2 - (rect.left + rect.width / 2)
+    baseTy = window.innerHeight / 2 - (rect.top + rect.height / 2)
+    currentScale = baseScale
+    currentTx = baseTx
+    currentTy = baseTy
+
+    zoomed.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (event.button !== 0 || closing || !zoomed) return
+        dragging = true
+        dragMoved = false
+        dragStartX = event.clientX
+        dragStartY = event.clientY
+        dragStartTx = currentTx
+        dragStartTy = currentTy
+        zoomed.setPointerCapture(event.pointerId)
+      },
+      { signal }
+    )
+    zoomed.addEventListener(
+      'pointermove',
+      (event) => {
+        if (!dragging || !zoomed) return
+        const dx = event.clientX - dragStartX
+        const dy = event.clientY - dragStartY
+        if (!dragMoved && Math.hypot(dx, dy) < 4) return
+        dragMoved = true
+        zoomed.classList.add('is-dragging')
+        zoomed.style.transition = 'none'
+        currentTx = dragStartTx + dx
+        currentTy = dragStartTy + dy
+        applyTransform()
+      },
+      { signal }
+    )
+    const endDrag = () => {
+      if (!dragging) return
+      dragging = false
+      zoomed?.classList.remove('is-dragging')
+      if (dragMoved) {
+        suppressClick = true
+        requestAnimationFrame(() => {
+          suppressClick = false
+        })
+      }
+    }
+    zoomed.addEventListener('pointerup', endDrag, { signal })
+    zoomed.addEventListener('pointercancel', endDrag, { signal })
 
     requestAnimationFrame(() => {
       if (!zoomed || !overlay) return
       overlay.classList.add('medium-zoom-overlay--opened')
       zoomed.classList.add('medium-zoom-image--opened')
-      zoomed.style.transform = `translate3d(${translateX}px, ${translateY}px, 0) scale(${scale})`
+      applyTransform()
       zoomed.focus({ preventScroll: true })
     })
   }
 
-  for (const image of document.querySelectorAll<HTMLImageElement>(
-    '.prose img, [data-zoomable] img, img[data-zoomable]'
+  for (const target of document.querySelectorAll<HTMLElement>(
+    '.prose img, [data-zoomable] img, img[data-zoomable], .prose .mermaid-frame'
   )) {
-    if (image.closest('a, [data-no-zoom]')) continue
-    image.classList.add('medium-zoom-image')
-    image.tabIndex = 0
-    image.setAttribute('role', 'button')
-    image.setAttribute(
+    if (target.closest('a, [data-no-zoom]')) continue
+    target.classList.add('medium-zoom-image')
+    target.tabIndex = 0
+    target.setAttribute('role', 'button')
+    target.setAttribute(
       'aria-label',
-      image.alt ? t('image.enlargeNamed', { alt: image.alt }) : t('image.enlarge')
+      isImage(target) && target.alt
+        ? t('image.enlargeNamed', { alt: target.alt })
+        : t('image.enlarge')
     )
-    image.addEventListener('click', () => open(image), { signal })
-    image.addEventListener(
+    target.addEventListener('click', () => open(target), { signal })
+    target.addEventListener(
       'keydown',
       (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return
         event.preventDefault()
-        open(image)
+        open(target)
       },
       { signal }
     )
   }
 
   document.addEventListener(
+    'wheel',
+    (event) => {
+      if (!source || !zoomed || !originRect || closing) return
+      event.preventDefault()
+
+      const rawDelta =
+        event.deltaMode === 1
+          ? event.deltaY * 16
+          : event.deltaMode === 2
+            ? event.deltaY * window.innerHeight
+            : event.deltaY
+      const delta = Math.max(-300, Math.min(300, rawDelta))
+      const minScale = Math.min(0.6, baseScale * 0.6)
+      const maxScale = Math.max(baseScale * 4, 6)
+      const nextScale = Math.max(
+        minScale,
+        Math.min(maxScale, currentScale * Math.exp(-delta * 0.0018))
+      )
+      if (nextScale === currentScale) return
+
+      const k = nextScale / currentScale
+      const cx0 = originRect.left + originRect.width / 2
+      const cy0 = originRect.top + originRect.height / 2
+      let nextTx = event.clientX - cx0 - k * (event.clientX - (cx0 + currentTx))
+      let nextTy = event.clientY - cy0 - k * (event.clientY - (cy0 + currentTy))
+
+      // Gently pull back toward the centered resting offset while zooming out.
+      if (nextScale < currentScale && nextScale <= baseScale * 1.2) {
+        const pull = Math.min(1, (1 - k) * 2.5)
+        nextTx += (baseTx - nextTx) * pull
+        nextTy += (baseTy - nextTy) * pull
+      }
+
+      zoomed.style.transition = 'none'
+      currentScale = nextScale
+      currentTx = nextTx
+      currentTy = nextTy
+      applyTransform()
+    },
+    { passive: false, signal }
+  )
+
+  document.addEventListener(
     'click',
     (event) => {
-      if (event.target === zoomed || event.target === overlay) close()
+      if (suppressClick) return
+      if (
+        event.target === overlay ||
+        (zoomed && event.target instanceof Node && zoomed.contains(event.target))
+      )
+        close()
     },
     { signal }
   )
@@ -994,6 +1148,88 @@ function setupHeadingAnchors() {
   }
 }
 
+let mermaidRenderId = 0
+type MermaidAPI = typeof import('mermaid').default
+let mermaidPromise: Promise<MermaidAPI | null> | undefined
+
+async function loadMermaid(): Promise<MermaidAPI | null> {
+  if (mermaidPromise) return mermaidPromise
+  mermaidPromise = import('mermaid')
+    .then((mod) => mod.default)
+    .catch(() => {
+      mermaidPromise = undefined
+      return null
+    })
+  return mermaidPromise
+}
+
+function setupMermaid(signal: AbortSignal) {
+  const blocks = Array.from(
+    document.querySelectorAll<HTMLElement>('.mermaid-frame pre.mermaid')
+  )
+  if (!blocks.length) return
+
+  for (const block of blocks) {
+    block.dataset.mermaidSource ??= block.textContent ?? ''
+  }
+
+  let renderQueue = Promise.resolve()
+
+  const renderAll = () => {
+    renderQueue = renderQueue.then(async () => {
+      if (signal.aborted) return
+      const mermaid = await loadMermaid()
+      if (!mermaid || signal.aborted) return
+
+      const theme = currentTheme()
+      const fontFamily = getComputedStyle(document.body).fontFamily
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        suppressErrorRendering: true,
+        look: 'handDrawn',
+        theme: theme === 'dark' ? 'dark' : 'default',
+        fontFamily,
+        fontSize: 15,
+        flowchart: {
+          nodeSpacing: 36,
+          rankSpacing: 38,
+          padding: 14
+        }
+      })
+
+      for (const block of blocks) {
+        if (signal.aborted) return
+        if (block.dataset.mermaidTheme === theme) continue
+        const source = block.dataset.mermaidSource ?? ''
+        if (!source.trim()) continue
+
+        try {
+          const id = `mermaid-diagram-${++mermaidRenderId}`
+          const { svg, bindFunctions } = await mermaid.render(id, source)
+          if (signal.aborted) return
+          block.innerHTML = svg
+          block.dataset.mermaidTheme = theme
+          bindFunctions?.(block)
+        } catch {
+          // Leave raw diagram text intact when syntax fails to parse.
+        }
+      }
+    })
+  }
+
+  renderAll()
+
+  const themeObserver = new MutationObserver(() => renderAll())
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme']
+  })
+  signal.addEventListener('abort', () => themeObserver.disconnect(), {
+    once: true
+  })
+}
+
 function init() {
   controller?.abort()
   revealObserver?.disconnect()
@@ -1009,6 +1245,7 @@ function init() {
   setupProgress(signal)
   setupToc(signal)
   setupCodeBlocks(signal)
+  setupMermaid(signal)
   setupImageLoading(signal)
   setupImageZoom(signal)
   setupSearch(signal)
